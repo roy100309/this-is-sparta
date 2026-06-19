@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ball Fight - Ultimate Refined</title>
+<style>
+body {
+    margin: 0;
+    background-color: #f5f6fa;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+    color: #333;
+    font-family: 'Malgun Gothic', sans-serif;
+}
+#gameContainer {
+    position: relative;
+    text-align: center;
+}
+canvas {
+    border: 4px solid #333;
+    background-color: #ffffff;
+    display: block;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+}
+#menuOverlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 600px;
+    height: 700px;
+    background-color: rgba(255, 255, 255, 0.96);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 10;
+    transition: opacity 0.3s ease;
+}
+.menu-title {
+    font-size: 32px;
+    font-weight: bold;
+    margin-bottom: 30px;
+    color: #222;
+    letter-spacing: -1px;
+}
+.select-container {
+    display: flex;
+    justify-content: space-around;
+    width: 90%;
+    margin-bottom: 40px;
+}
+.player-box {
+    width: 45%;
+    background: #f8f9fa;
+    border: 2px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 15px;
+    box-sizing: border-box;
+}
+.player-box h3 {
+    margin-top: 0;
+    margin-bottom: 15px;
+    font-size: 18px;
+    color: #4a5568;
+}
+.class-btn {
+    width: 100%;
+    padding: 12px;
+    margin: 6px 0;
+    border: 1px solid #cbd5e0;
+    border-radius: 8px;
+    background-color: #fff;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 600;
+    transition: all 0.2s;
+}
+.class-btn:hover {
+    background-color: #edf2f7;
+}
+.class-btn.selected {
+    background-color: #3182ce;
+    color: #fff;
+    border-color: #3182ce;
+    box-shadow: 0 4px 6px rgba(49,130,206,0.2);
+}
+#startBtn {
+    padding: 15px 40px;
+    font-size: 18px;
+    font-weight: bold;
+    background-color: #48bb78;
+    color: white;
+    border: none;
+    border-radius: 30px;
+    cursor: pointer;
+    box-shadow: 0 5px 15px rgba(72,187,120,0.3);
+    transition: all 0.2s;
+}
+#startBtn:hover {
+    background-color: #38a169;
+    transform: translateY(-2px);
+}
+#winnerText {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 48px;
+    font-weight: 900;
+    color: #e53e3e;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+    display: none;
+    z-index: 5;
+    pointer-events: none;
+}
+#restartBtn {
+    position: absolute;
+    top: 60%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding: 12px 30px;
+    font-size: 16px;
+    font-weight: bold;
+    background-color: #4a5568;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    display: none;
+    z-index: 5;
+}
+#restartBtn:hover {
+    background-color: #2d3748;
+}
+</style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <canvas id="gameCanvas" width="600" height="700"></canvas>
+    
+    <div id="menuOverlay">
+        <div class="menu-title">Ball Fight : 캐릭터 선택</div>
+        <div class="select-container">
+            <div class="player-box" id="p1Box">
+                <h3>플레이어 1 (W, A, S, D / G, H)</h3>
+                <button class="class-btn selected" data-class="sword">소드 (Sword)</button>
+                <button class="class-btn" data-class="boxer">복서 (Boxer)</button>
+                <button class="class-btn" data-class="void">보이드 (Void)</button>
+                <button class="class-btn" data-class="slash">슬래쉬 (Slash)</button>
+                <button class="class-btn" data-class="awaken">어웨이큰 (Awaken)</button>
+            </div>
+            <div class="player-box" id="p2Box">
+                <h3>플레이어 2 (방향키 / 4, 5 [패드])</h3>
+                <button class="class-btn" data-class="sword">소드 (Sword)</button>
+                <button class="class-btn selected" data-class="boxer">복서 (Boxer)</button>
+                <button class="class-btn" data-class="void">보이드 (Void)</button>
+                <button class="class-btn" data-class="slash">슬래쉬 (Slash)</button>
+                <button class="class-btn" data-class="awaken">어웨이큰 (Awaken)</button>
+            </div>
+        </div>
+        <button id="startBtn">게임 시작</button>
+    </div>
+
+    <div id="winnerText">P1 WIN!</div>
+    <button id="restartBtn">다시 하기</button>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const menuOverlay = document.getElementById('menuOverlay');
+const startBtn = document.getElementById('startBtn');
+const winnerText = document.getElementById('winnerText');
+const restartBtn = document.getElementById('restartBtn');
+
+let p1SelectedClass = 'sword';
+let p2SelectedClass = 'boxer';
+
+let gameState = 'MENU'; // MENU, PLAYING, END
+
+// 이벤트 리스너: 캐릭터 선택
+document.querySelectorAll('#p1Box .class-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('#p1Box .class-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        p1SelectedClass = btn.dataset.class;
+    });
+});
+document.querySelectorAll('#p2Box .class-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('#p2Box .class-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        p2SelectedClass = btn.dataset.class;
+    });
+});
+
+startBtn.addEventListener('click', () => {
+    menuOverlay.style.display = 'none';
+    initGame();
+});
+
+restartBtn.addEventListener('click', () => {
+    winnerText.style.display = 'none';
+    restartBtn.style.display = 'none';
+    menuOverlay.style.display = 'flex';
+    gameState = 'MENU';
+});
+
+// 키 입력 상태
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.key] = true; });
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+
+let balls = [];
+let blackholes = [];
+let projectiles = [];
+let customEffects = [];
+
+class BlackHole {
+    constructor(x, y, owner) {
+        this.x = x;
+        this.y = y;
+        this.radius = 45;
+        this.owner = owner;
+        this.life = 180; 
+    }
+    update() {
+        this.life--;
+        // 주변 적 구체를 끌어당기는 모션 및 물리 적용
+        balls.forEach(ball => {
+            if (ball !== this.owner) {
+                let dx = this.x - ball.x;
+                let dy = this.y - ball.y;
+                let dist = Math.hypot(dx, dy);
+                if (dist < 220 && dist > 5) {
+                    // 흡입하는 모션 연출용 인력 가속도 추가
+                    ball.vx += (dx / dist) * 0.35;
+                    ball.vy += (dy / dist) * 0.35;
+                    
+                    if (dist < this.radius + ball.radius) {
+                        ball.hp -= 0.12; 
+                        ball.vx *= 0.85;
+                        ball.vy *= 0.85;
+                    }
+                }
+            }
+        });
+    }
+    draw() {
+        ctx.save();
+        let grad = ctx.createRadialGradient(this.x, this.y, 5, this.x, this.y, this.radius);
+        grad.addColorStop(0, '#000000');
+        grad.addColorStop(0.5, '#4a148c');
+        grad.addColorStop(1, 'rgba(106, 27, 154, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+        ctx.fill();
+        
+        // 블랙홀 회전 고리 연출
+        ctx.strokeStyle = 'rgba(186, 104, 200, 0.4)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius * (0.4 + Math.sin(this.life*0.1)*0.2), 0, Math.PI*2);
+        ctx.stroke();
+        ctx.restore();
+    }
+}
+
+class Projectile {
+    constructor(x, y, vx, vy, type, owner) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.type = type; // 'voidBase', 'slashAir'
+        this.owner = owner;
+        this.radius = type === 'voidBase' ? 8 : 12;
+        this.life = type === 'voidBase' ? 120 : 40;
+    }
+    update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.life--;
+
+        let enemy = balls.find(b => b !== this.owner);
+        if (enemy) {
+            let dist = Math.hypot(enemy.x - this.x, enemy.y - this.y);
+            if (dist < this.radius + enemy.radius) {
+                if (this.type === 'voidBase') {
+                    enemy.hp -= 4;
+                    enemy.vx += this.vx * 0.3;
+                    enemy.vy += this.vy * 0.3;
+                } else if (this.type === 'slashAir') {
+                    enemy.hp -= 3;
+                    enemy.vx += this.vx * 0.4;
+                    enemy.vy += this.vy * 0.4;
+                }
+                this.life = 0;
+            }
+        }
+    }
+    draw() {
+        ctx.save();
+        if (this.type === 'voidBase') {
+            ctx.fillStyle = '#7b1fa2';
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2); ctx.fill();
+        } else if (this.type === 'slashAir') {
+            ctx.strokeStyle = '#e65100';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, Math.PI*0.2, Math.PI*0.8);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+}
+
+class ExpansionWave {
+    constructor(x, y, maxRadius, owner) {
+        this.x = x;
+        this.y = y;
+        this.radius = 10;
+        this.maxRadius = maxRadius;
+        this.owner = owner;
+        this.active = true;
+    }
+    update() {
+        if (!this.active) return;
+        this.radius += 12; // 팽창 속도
+        if (this.radius >= this.maxRadius) {
+            this.active = false;
+            return;
+        }
+        let enemy = balls.find(b => b !== this.owner);
+        if (enemy) {
+            let dist = Math.hypot(enemy.x - this.x, enemy.y - this.y);
+            if (Math.abs(dist - this.radius) < 25) {
+                enemy.hp -= 0.6; // 다단히트
+                let dx = enemy.x - this.x;
+                let dy = enemy.y - this.y;
+                let dDist = Math.hypot(dx, dy) || 1;
+                enemy.vx += (dx / dDist) * 1.2;
+                enemy.vy += (dy / dDist) * 1.2;
+            }
+        }
+    }
+    draw() {
+        if (!this.active) return;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(216, 27, 96, ' + (1 - this.radius / this.maxRadius) + ')';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    }
+}
+
+class Ball {
+    constructor(x, y, id, type) {
+        this.x = x;
+        this.y = y;
+        this.id = id;
+        this.type = type; // sword, boxer, void, slash, awaken
+        this.radius = 24;
+        this.vx = 0;
+        this.vy = 0;
+        this.hp = 100;
+        this.maxHp = 100;
+        
+        // 쿨타임 (프레임 단위)
+        this.skillCooldown = 0;
+        this.ultCooldown = 0;
+        
+        // 상태값들
+        this.swordAngle = 0;
+        this.isSwordSlashing = false;
+        this.swordSlashTimer = 0;
+        
+        this.boxerUltState = 'READY'; // READY, EXPANDING, TIME_STOP, APPROACHING
+        this.boxerUltTimer = 0;
+        this.expansionWaveInstance = null;
+
+        this.awakenUltActive = false;
+        this.awakenUltTimer = 0;
+    }
+
+    update() {
+        if (this.skillCooldown > 0) this.skillCooldown--;
+        if (this.ultCooldown > 0) this.ultCooldown--;
+
+        // 복서 궁극기 시간 정지/접근 메커니즘
+        if (this.boxerUltState === 'TIME_STOP') {
+            this.boxerUltTimer--;
+            this.vx = 0; this.vy = 0;
+            if (this.boxerUltTimer <= 0) {
+                this.boxerUltState = 'APPROACHING';
+                this.boxerUltTimer = 100; // 다가가며 타격하는 시간
+            }
+            return; // 시간 정지 중에는 기본 물리 이동 제한
+        }
+        if (this.boxerUltState === 'APPROACHING') {
+            let enemy = balls.find(b => b !== this);
+            if (enemy) {
+                let dx = enemy.x - this.x;
+                let dy = enemy.y - this.y;
+                let dist = Math.hypot(dx, dy) || 1;
+                // 상대방이 있는 쪽으로 서서히 다가감
+                this.x += (dx / dist) * 3.5;
+                this.y += (dy / dist) * 3.5;
+                
+                // 지속 대미지 연출
+                if (dist < this.radius + enemy.radius + 10) {
+                    enemy.hp -= 0.35;
+                    enemy.vx += (dx / dist) * 0.2;
+                    enemy.vy += (dy / dist) * 0.2;
+                }
+            }
+            this.boxerUltTimer--;
+            if (this.boxerUltTimer <= 0) {
+                this.boxerUltState = 'READY';
+            }
+            return;
+        }
+
+        // 키 조작 이동 가속도
+        let ax = 0, ay = 0;
+        let speedMultiplier = 0.55;
+
+        // 소드 회전각 처리
+        if (this.type === 'sword') {
+            if (this.isSwordSlashing) {
+                this.swordAngle += 0.28;
+                this.swordSlashTimer--;
+                if (this.swordSlashTimer <= 0) this.isSwordSlashing = false;
+            } else {
+                this.swordAngle += 0.03;
+            }
+        }
+
+        if (this.id === 1) {
+            if (keys['a'] || keys['A']) ax -= speedMultiplier;
+            if (keys['d'] || keys['D']) ax += speedMultiplier;
+            if (keys['w'] || keys['W']) ay -= speedMultiplier;
+            if (keys['s'] || keys['S']) ay += speedMultiplier;
+        } else {
+            if (keys['ArrowLeft']) ax -= speedMultiplier;
+            if (keys['ArrowRight']) ax += speedMultiplier;
+            if (keys['ArrowUp']) ay -= speedMultiplier;
+            if (keys['ArrowDown']) ay += speedMultiplier;
+        }
+
+        this.vx += ax;
+        this.vy += ay;
+        
+        // 마찰력 적용
+        this.vx *= 0.93;
+        this.vy *= 0.93;
+
+        // 위치 이동
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // 벽 충돌 검사
+        let bounceDamage = 1.0; // 기본 벽 충돌 데미지
+        if (this.type === 'awaken' && this.awakenUltActive) {
+            bounceDamage = 2.5; // 대쉬와 어웨이큰의 궁 벽 충돌 대미지를 2.5로 제한
+        }
+
+        if (this.x - this.radius < 0) {
+            this.x = this.radius; this.vx *= -0.8; this.hp -= bounceDamage;
+        }
+        if (this.x + this.radius > canvas.width) {
+            this.x = canvas.width - this.radius; this.vx *= -0.8; this.hp -= bounceDamage;
+        }
+        if (this.y - this.radius < 100) {
+            this.y = 100 + this.radius; this.vy *= -0.8; this.hp -= bounceDamage;
+        }
+        if (this.y + this.radius > 700) {
+            this.y = 700 - this.radius; this.vy *= -0.8; this.hp -= bounceDamage;
+        }
+
+        // 어웨이큰 궁극기 타이머 관리
+        if (this.type === 'awaken' && this.awakenUltActive) {
+            this.awakenUltTimer--;
+            if (this.awakenUltTimer <= 0) this.awakenUltActive = false;
+        }
+
+        // 소드 대검 판정 및 공 튕기기 연출 추가
+        if (this.type === 'sword') {
+            let enemy = balls.find(b => b !== this);
+            if (enemy) {
+                let swordLength = 55; 
+                let tipX = this.x + Math.cos(this.swordAngle) * swordLength;
+                let tipY = this.y + Math.sin(this.swordAngle) * swordLength;
+                
+                // 대검 선분과 적 구체 중심간의 최단 거리 판정
+                let dx = tipX - this.x;
+                let dy = tipY - this.y;
+                let lenSq = dx*dx + dy*dy;
+                let t = ((enemy.x - this.x) * dx + (enemy.y - this.y) * dy) / (lenSq || 1);
+                t = Math.max(0, Math.min(1, t));
+                let projX = this.x + t * dx;
+                let projY = this.y + t * dy;
+                
+                let distToSword = Math.hypot(enemy.x - projX, enemy.y - projY);
+                if (distToSword < enemy.radius + 8) { // 검 폭 고려 두께 판정
+                    let hitDmg = this.isSwordSlashing ? 8 : 2;
+                    enemy.hp -= hitDmg;
+                    
+                    // 대검에 닿으면 공이 강력하게 튕겨나가는 물리 효과 구현
+                    let pushAngle = Math.atan2(enemy.y - projY, enemy.x - projX);
+                    let power = this.isSwordSlashing ? 14 : 6;
+                    enemy.vx = Math.cos(pushAngle) * power;
+                    enemy.vy = Math.sin(pushAngle) * power;
+                    
+                    customEffects.push({
+                        type: 'imageSlash', x: projX, y: projY, life: 15, angle: pushAngle
+                    });
+                }
+            }
+        }
+    }
+
+    useSkill() {
+        if (this.skillCooldown > 0) return;
+        let enemy = balls.find(b => b !== this);
+
+        if (this.type === 'sword') {
+            // 스킬 이동속도(돌진 강도) 하향 조정 (기존 18 -> 11)
+            if (enemy) {
+                let angle = Math.atan2(enemy.y - this.y, enemy.x - this.x);
+                this.vx = Math.cos(angle) * 11;
+                this.vy = Math.sin(angle) * 11;
+            }
+            this.isSwordSlashing = true;
+            this.swordSlashTimer = 25;
+            this.skillCooldown = 100;
+        } 
+        else if (this.type === 'boxer') {
+            // 스킬 이동속도(돌진) 하향 조정 (기존 20 -> 12)
+            if (enemy) {
+                let angle = Math.atan2(enemy.y - this.y, enemy.x - this.x);
+                this.vx = Math.cos(angle) * 12;
+                this.vy = Math.sin(angle) * 12;
+                if (Math.hypot(enemy.x - this.x, enemy.y - this.y) < 70) {
+                    enemy.hp -= 12;
+                    enemy.vx += Math.cos(angle) * 8;
+                    enemy.vy += Math.sin(angle) * 8;
+                }
+            }
+            this.skillCooldown = 90;
+        } 
+        else if (this.type === 'void') {
+            if (enemy) {
+                // 스킬을 상대방 정중앙 자리가 아닌 주변의 랜덤한 곳에 설치
+                let randomAngle = Math.random() * Math.PI * 2;
+                let randomDist = 50 + Math.random() * 70; // 50~120px 오차 반경
+                let spawnX = enemy.x + Math.cos(randomAngle) * randomDist;
+                let spawnY = enemy.y + Math.sin(randomAngle) * randomDist;
+                
+                // 경계선 제한 유지
+                spawnX = Math.max(40, Math.min(canvas.width - 40, spawnX));
+                spawnY = Math.max(140, Math.min(700 - 40, spawnY));
+
+                blackholes.push(new BlackHole(spawnX, spawnY, this));
+            }
+            this.skillCooldown = 150;
+        } 
+        else if (this.type === 'slash') {
+            if (enemy) {
+                let angle = Math.atan2(enemy.y - this.y, enemy.x - this.x);
+                // 발사체 스킬 탄속 하향 조정 (기존 14 -> 9)
+                projectiles.push(new Projectile(this.x, this.y, Math.cos(angle)*9, Math.sin(angle)*9, 'slashAir', this));
+            }
+            this.skillCooldown = 60;
+        } 
+        else if (this.type === 'awaken') {
+            // 대쉬 이동속도 하향 조정 (기존 22 -> 13) 및 벽 튕기기 데미지 설정 변경 가능 상태 돌입
+            if (enemy) {
+                let angle = Math.atan2(enemy.y - this.y, enemy.x - this.x);
+                this.vx = Math.cos(angle) * 13;
+                this.vy = Math.sin(angle) * 13;
+                this.awakenUltActive = true; 
+                this.awakenUltTimer = 35; // 벽 쿵 대미지 2.5 보정 적용 프레임 타임라인
+            }
+            this.skillCooldown = 110;
+        }
+    }
+
+    useUlt() {
+        if (this.ultCooldown > 0) return;
+        let enemy = balls.find(b => b !== this);
+
+        if (this.type === 'sword') {
+            if (enemy) {
+                enemy.hp -= 25;
+                enemy.vx += (enemy.x - this.x) * 0.4;
+                enemy.vy += (enemy.y - this.y) * 0.4;
+            }
+            customEffects.push({ type: 'swordUlt', life: 30 });
+            this.ultCooldown = 350;
+        } 
+        else if (this.type === 'boxer') {
+            // 궁극기 사용 순간 멈춰서 주변에 타격 원형 충격파를 만들고 시간 정지 메커니즘 돌입
+            this.vx = 0; this.vy = 0;
+            this.boxerUltState = 'TIME_STOP';
+            this.boxerUltTimer = 45; // 45프레임 동안 정지
+            this.expansionWaveInstance = new ExpansionWave(this.x, this.y, 240, this);
+            this.ultCooldown = 400;
+        } 
+        else if (this.type === 'void') {
+            if (enemy) {
+                // 발사 속도 하향 조정 (기존 12 -> 8)
+                let angle = Math.atan2(enemy.y - this.y, enemy.x - this.x);
+                for(let i = -2; i <= 2; i++) {
+                    let a = angle + i * 0.2;
+                    projectiles.push(new Projectile(this.x, this.y, Math.cos(a)*8, Math.sin(a)*8, 'voidBase', this));
+                }
+            }
+            this.ultCooldown = 300;
+        } 
+        else if (this.type === 'slash') {
+            // 슬래쉬의 궁극기 대미지 주는 걸 타이머 타임라인 시각 효과 시간에 맞춰 참격의 횟수 및 구조화로 재설계
+            if (enemy) {
+                for (let i = 0; i < 6; i++) {
+                    setTimeout(() => {
+                        if (gameState === 'PLAYING' && enemy) {
+                            enemy.hp -= 3.5; // 분할식 참격 누적 대미지 21점 정산
+                            let randX = enemy.x + (Math.random() - 0.5) * 60;
+                            let randY = enemy.y + (Math.random() - 0.5) * 60;
+                            customEffects.push({
+                                type: 'imageSlash',
+                                x: randX,
+                                y: randY,
+                                life: 12,
+                                angle: Math.random() * Math.PI
+                            });
+                        }
+                    }, i * 120); // 120ms 간격으로 정확히 나누어 차례대로 대미지와 참격을 매칭 발동
+                }
+            }
+            this.ultCooldown = 380;
+        } 
+        else if (this.type === 'awaken') {
+            // 어웨이큰 궁극기 각성 상태 돌입 연출
+            this.awakenUltActive = true;
+            this.awakenUltTimer = 240; 
+            customEffects.push({ type: 'flameExplode', x: this.x, y: this.y, life: 30 });
+            this.ultCooldown = 450;
+        }
+    }
+
+    draw() {
+        ctx.save();
+        
+        // 어웨이큰 궁극기 활성화 시 테두리를 강력하고 굵게 부각하는 비주얼 연출 추가
+        if (this.type === 'awaken' && this.awakenUltActive) {
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#e53e3e';
+            ctx.strokeStyle = '#e53e3e';
+            ctx.lineWidth = 7; 
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius + 3, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        // 본체 구체 구별 색상 채우기
+        let baseColor = this.id === 1 ? '#3182ce' : '#dd6b20';
+        if (this.type === 'void') baseColor = '#6b46c1';
+        if (this.type === 'slash') baseColor = '#319795';
+        if (this.type === 'awaken' && this.awakenUltActive) baseColor = '#e53e3e';
+
+        ctx.fillStyle = baseColor;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+        ctx.fill();
+
+        // 중앙 코어 디테일 윤곽선
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // 캐릭터 타입별 장식 무기 및 디자인 렌더링
+        if (this.type === 'sword') {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.swordAngle);
+            
+            // 손잡이(Hilt & Guard) 구현 코딩 추가
+            ctx.fillStyle = '#4a5568';
+            ctx.fillRect(8, -4, 6, 8); // 손잡이 그립부
+            ctx.fillStyle = '#ecc94b';
+            ctx.fillRect(14, -12, 4, 24); // 황금빛 검 가드 크로스바
+            
+            // 묵직하고 거대한 대검(Greatsword) 느낌의 두꺼운 검신 구현
+            let swordGrad = ctx.createLinearGradient(18, 0, 60, 0);
+            swordGrad.addColorStop(0, '#cbd5e0');
+            swordGrad.addColorStop(0.5, '#edf2f7');
+            swordGrad.addColorStop(1, '#a0aec0');
+            ctx.fillStyle = swordGrad;
+            
+            ctx.beginPath();
+            ctx.moveTo(18, -9);
+            ctx.lineTo(52, -9);
+            ctx.lineTo(60, 0);  // 뾰족한 대검 끝부분 단면 디자인
+            ctx.lineTo(52, 9);
+            ctx.lineTo(18, 9);
+            ctx.closePath();
+            ctx.fill();
+            
+            // 대검 중앙 혈조 음영 라인선 추가
+            ctx.strokeStyle = '#718096';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(20, 0);
+            ctx.lineTo(50, 0);
+            ctx.stroke();
+            
+            ctx.restore();
+        }
+        else if (this.type === 'boxer') {
+            ctx.fillStyle = '#e53e3e';
+            ctx.beginPath();
+            ctx.arc(this.x + 16, this.y - 10, 8, 0, Math.PI*2);
+            ctx.arc(this.x + 16, this.y + 10, 8, 0, Math.PI*2);
+            ctx.fill();
+        }
+
+        ctx.restore();
+    }
+}
+
+function initGame() {
+    balls = [
+        new Ball(150, 400, 1, p1SelectedClass),
+        new Ball(450, 400, 2, p2SelectedClass)
+    ];
+    blackholes = [];
+    projectiles = [];
+    customEffects = [];
+    gameState = 'PLAYING';
+}
+
+function checkInput() {
+    if (gameState !== 'PLAYING') return;
+
+    // P1 스킬 키
+    if (keys['g'] || keys['G']) { balls[0].useSkill(); keys['g'] = false; keys['G'] = false; }
+    if (keys['h'] || keys['H']) { balls[0].useUlt(); keys['h'] = false; keys['H'] = false; }
+
+    // P2 스킬 키
+    if (keys['4']) { balls[1].useSkill(); keys['4'] = false; }
+    if (keys['5']) { balls[1].useUlt(); keys['5'] = false; }
+}
+
+function update() {
+    checkInput();
+
+    if (gameState === 'PLAYING') {
+        blackholes.forEach(bh => bh.update());
+        projectiles.forEach(p => p.update());
+        
+        balls.forEach(ball => {
+            ball.update();
+            if (ball.type === 'boxer' && ball.expansionWaveInstance) {
+                ball.expansionWaveInstance.update();
+            }
+        });
+
+        // 오브젝트 필터 삭제 처리
+        blackholes = blackholes.filter(bh => bh.life > 0);
+        projectiles = projectiles.filter(p => p.life > 0);
+
+        // 상호 구체 충돌 처리
+        let b1 = balls[0];
+        let b2 = balls[1];
+        let dist = Math.hypot(b2.x - b1.x, b2.y - b1.y);
+        if (dist < b1.radius + b2.radius) {
+            let overlap = (b1.radius + b2.radius) - dist;
+            let angle = Math.atan2(b2.y - b1.y, b2.x - b1.x);
+            
+            b1.x -= Math.cos(angle) * overlap * 0.5;
+            b1.y -= Math.sin(angle) * overlap * 0.5;
+            b2.x += Math.cos(angle) * overlap * 0.5;
+            b2.y += Math.sin(angle) * overlap * 0.5;
+
+            let targetVx2 = b1.vx;
+            let targetVy2 = b1.vy;
+            b1.vx = b2.vx * 1.1;
+            b1.vy = b2.vy * 1.1;
+            b2.vx = targetVx2 * 1.1;
+            b2.vy = targetVy2 * 1.1;
+        }
+
+        // 게임 오버 조건 판정
+        if (b1.hp <= 0 || b2.hp <= 0) {
+            gameState = 'END';
+            winnerText.style.display = 'block';
+            restartBtn.style.display = 'block';
+            if (b1.hp <= 0 && b2.hp <= 0) winnerText.innerText = "DRAW!";
+            else if (b1.hp <= 0) winnerText.innerText = "P2 WIN!";
+            else winnerText.innerText = "P1 WIN!";
+        }
+    }
+}
+
+function drawUI() {
+    // 상단 UI 스코어바 파트 판넬 배경
+    ctx.fillStyle = '#2d3748';
+    ctx.fillRect(0, 0, canvas.width, 100);
+
+    balls.forEach((ball, idx) => {
+        let startX = idx === 0 ? 20 : 340;
+        
+        // 이름 표시
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 14px "Malgun Gothic"';
+        ctx.fillText(`PLAYER ${ball.id} [${ball.type.toUpperCase()}]`, startX, 30);
+
+        // 체력바 베이스 바탕
+        ctx.fillStyle = '#4a5568';
+        ctx.fillRect(startX, 40, 240, 16);
+
+        // 잔여 체력바 가치 렌더링
+        let hpWidth = Math.max(0, (ball.hp / ball.maxHp) * 240);
+        ctx.fillStyle = ball.id === 1 ? '#3182ce' : '#dd6b20';
+        ctx.fillRect(startX, 40, hpWidth, 16);
+
+        // 쿨타임 수치 텍스트 표시 연출
+        ctx.fillStyle = '#cbd5e0';
+        ctx.font = '11px "Malgun Gothic"';
+        ctx.fillText(`스킬: ${ball.skillCooldown === 0 ? 'READY' : Math.ceil(ball.skillCooldown/60)+'s'}  |  궁극기: ${ball.ultCooldown === 0 ? 'READY' : Math.ceil(ball.ultCooldown/60)+'s'}`, startX, 75);
+    });
+
+    // 전장 가로 분리선 렌더링
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, 100); ctx.lineTo(600, 100); ctx.stroke();
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 인게임 격자 배경 패턴 그리기
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
+    for(let x=0; x<canvas.width; x+=40) {
+        ctx.beginPath(); ctx.moveTo(x, 100); ctx.lineTo(x, 700); ctx.stroke();
+    }
+    for(let y=100; y<canvas.height; y+=40) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+
+    if (gameState === 'PLAYING' || gameState === 'END') {
+        blackholes.forEach(bh => bh.draw());
+        projectiles.forEach(p => p.draw());
+        balls.forEach(ball => ball.draw());
+
+        balls.forEach(ball => {
+            if (ball.type === 'boxer' && ball.expansionWaveInstance) {
+                ball.expansionWaveInstance.draw();
+            }
+        });
+
+        // 특수 파티클 이펙트 그리기 루프 순회
+        customEffects.forEach((eff) => {
+            eff.life--;
+            if (eff.type === 'swordUlt') {
+                ctx.save(); ctx.strokeStyle = 'rgba(49, 130, 206,'+(eff.life/30)+')'; ctx.lineWidth = 20; ctx.beginPath(); ctx.moveTo(0, 400); ctx.lineTo(600, 400); ctx.stroke(); ctx.restore();
+            }
+            else if (eff.type === 'flameExplode') {
+                ctx.save(); ctx.fillStyle = 'rgba(229, 62, 98, ' + (eff.life / 30) + ')'; ctx.beginPath(); ctx.arc(eff.x, eff.y, 200 * (1 - eff.life / 30), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+            }
+            else if (eff.type === 'imageSlash') {
+                ctx.save(); 
+                ctx.translate(eff.x, eff.y); 
+                ctx.rotate(eff.angle); 
+                ctx.strokeStyle = 'rgba(236, 201, 75, ' + (eff.life / 15) + ')'; 
+                ctx.lineWidth = 4; 
+                ctx.beginPath(); 
+                ctx.moveTo(-30, 0); 
+                ctx.lineTo(30, 0); 
+                ctx.stroke(); 
+                ctx.restore();
+            }
+        });
+        customEffects = customEffects.filter(eff => eff.life > 0);
+    }
+
+    drawUI();
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
